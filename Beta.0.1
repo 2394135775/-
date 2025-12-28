@@ -1,0 +1,1034 @@
+#include<stdio.h>
+#include<conio.h>
+#include<graphics.h>
+#include<math.h>
+#include<windows.h>
+#include<time.h>
+
+#define MAX_BULLET_NUM 20 // 定义最大炮弹数量
+#define MAX_HEALTH 100 // 定义最大血量
+#define PI 3.141592653 // 定义圆周率常量
+#define WINDOW_WIDTH 800 // 窗口宽度
+#define WINDOW_HEIGHT 600 // 窗口高度
+#define TANK_RADIUS 8 //坦克半径
+#define BULLET_RADIUS 2 // 炮弹半径
+#define TANK_SPEED 10 // 坦克速度
+#define BULLET_SPEED 4 // 炮弹速度
+#define BLACK 0 // 黑色
+#define BLOCK_SIZE 10
+#define MAP_ROW 60
+#define MAP_COL 80
+#define BULLET_RECOVER 5 // 拾取补给回复的弹药量 
+#define HEALTH_RECOVER 40 // 拾取维修回复的血量 
+#define BROWN RGB(139, 69, 19) //补给箱颜色
+#define LIGHT_GREEN RGB(144, 238, 144) // 维修包颜色
+#define SPAWN_INTERVAL 15   // 固定生成间隔
+#define SUPPLY_SIZE 20      // 补给正方形边长
+#define REPAIR_SIZE 30      // 维修十字长度
+
+#pragma comment(lib, "winmm.lib")// 链接winmm.lib库
+
+IMAGE img[8];
+
+// 定义地图数组
+int map[MAP_ROW][MAP_COL];
+
+//绘制地图
+void initMap()
+{
+    for (int i = 0; i < MAP_ROW; i++)
+    {
+        for (int j = 0; j < MAP_COL; j++)
+        {
+            if (map[i][j] == 1)
+            {
+                int x = j * BLOCK_SIZE;
+                int y = i * BLOCK_SIZE;
+                setcolor(BLACK);
+                setlinecolor(BLACK);
+                setfillcolor(BLACK);
+                fillrectangle(x, y, x + BLOCK_SIZE, y + BLOCK_SIZE);
+            }
+
+        }
+    }
+}
+
+//开始地图1
+void start_map1()
+{
+    for (int col = 0; col < MAP_COL; col++)
+    {
+        map[0][col] = 1; // 第0行（顶部）全墙
+        map[MAP_ROW - 1][col] = 1; // 第59行（底部）全墙
+    }
+    for (int row = 0; row < MAP_ROW; row++)
+    {
+        map[row][0] = 1; // 第0列（左侧）全墙
+        map[row][MAP_COL - 1] = 1; // 第79列（右侧）全墙
+    }
+    for (int col = 10; col < 70; col += 4)
+    {
+        map[30][col] = 1; // 第30行（中间）间隔墙体
+    }
+    for (int row = 10; row <= 25; row += 5)
+    {
+        for (int col = 14; col <= 64; col += 10)
+        {
+            map[row][col] = 1;
+            map[row][col + 1] = 1;
+            map[row][col + 2] = 1;
+        }
+    }
+    for (int row = 36; row <= 51; row += 5)
+    {
+        for (int col = 22; col <= 62; col += 12)
+        {
+            map[row][col] = 1;
+            map[row + 1][col] = 1;
+        }
+    }
+    for (int row = 27; row <= 33; row++)
+    {
+        map[row][33] = 1;
+        map[row][47] = 1;
+    }
+    map[15][70] = 1; map[15][10] = 1;
+    map[45][70] = 1; map[45][10] = 1;
+
+}
+
+//开始地图2
+void start_map2()
+{
+    for (int col = 0; col < MAP_COL; col++)
+    {
+        map[0][col] = 1;
+        map[MAP_ROW - 1][col] = 1;
+    }
+    for (int row = 0; row < MAP_ROW; row++)
+    {
+        map[row][0] = 1;
+        map[row][MAP_COL - 1] = 1;
+    }
+
+    // 严格左右对称绘制
+    for (int row = 1; row < MAP_ROW - 1; row++)
+    {
+        for (int col = 1; col < 40; col++)
+        { // 左半部分
+            // 纵向分隔墙+对称掩体
+            if ((col == 10 || col == 25) && row % 3 != 0)
+            {
+                map[row][col] = 1;
+            }
+            // 横向掩体
+            if ((row == 15 || row == 45) && col % 6 == 0)
+            {
+                map[row][col] = 1;
+            }
+            // 中间纵向通道
+            if (col > 37) map[row][col] = 0;
+            // 镜像复制到右半部分，实现完全左右对称
+            map[row][MAP_COL - 1 - col] = map[row][col];
+        }
+    }
+
+    //双人出生点
+    for (int row = 20; row <= 40; row++)
+        for (int col = 5; col <= 15; col++)
+            map[row][col] = 0;
+
+    for (int row = 20; row <= 40; row++)
+        for (int col = 64; col <= 74; col++)
+            map[row][col] = 0;
+
+    // 中心对射通道
+    for (int row = 25; row <= 35; row++)
+        for (int col = 35; col <= 45; col++)
+            map[row][col] = 0;
+
+
+    map[1][25] = 0; map[2][25] = 0; map[4][25] = 0; map[5][25] = 0;
+    map[58][54] = 0; map[57][54] = 0; map[56][54] = 0; map[55][54] = 0;
+}
+
+//开始地图3
+void start_map3()
+{
+    for (int col = 0; col < MAP_COL; col++)
+    {
+        map[0][col] = 1;
+        map[1][col] = 1;
+        map[MAP_ROW - 1][col] = 1;
+    }
+    for (int row = 0; row < MAP_ROW; row++)
+    {
+        map[row][0] = 1;
+        map[row][MAP_COL - 1] = 1;
+    }
+
+    // 随机生成黑方块掩体
+    for (int row = 5; row < MAP_ROW - 5; row++)
+    { // 避开外围5行5列，预留走位空间
+        for (int col = 5; col < MAP_COL - 5; col++)
+        {
+            // 随机数控制密度
+            if (rand() % 100 < 3)
+            {
+                map[row][col] = 1;
+                // 部分生成2*2黑方块，增加掩体多样性
+                if (rand() % 5 == 0 && row + 1 < MAP_ROW - 5 && col + 1 < MAP_COL - 5)
+                {
+                    map[row + 1][col] = 1;
+                    map[row][col + 1] = 1;
+                    map[row + 1][col + 1] = 1;
+                }
+            }
+        }
+    }
+}
+
+//定义距离函数
+float Distance(float x1, float y1, float x2, float y2)
+{
+    return sqrt((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2));
+}
+
+//定义坦克结构体
+struct Tank
+{
+    float x, y;
+    int health;
+    float angle;
+    int bullet_number;
+};
+
+//定义炮弹结构体
+struct bullet
+{
+    float x, y;
+    float vx, vy;
+    int exist;
+    int hits;
+};
+
+//定义补给箱结构体
+struct supply
+{
+    float x, y;
+    int exist;
+    time_t last_supply_operate_time;
+};
+
+// 定义维修包结构体
+struct repair
+{
+    float x, y;
+    int exist;
+    time_t last_repair_operate_time;
+};
+
+
+
+//主函数
+int main()
+{
+    // 初始化图形窗口
+    initgraph(WINDOW_WIDTH, WINDOW_HEIGHT);
+    // 设置背景颜色为白色
+    setbkcolor(WHITE);
+    cleardevice();
+    TCHAR info_0[100];
+    setcolor(BLUE);
+    settextcolor(BLUE);
+    settextstyle(50, 0, _T("宋体"));
+    setbkmode(TRANSPARENT);
+    _stprintf_s(info_0, _T("欢迎游玩 坦克动荡！"));
+    outtextxy(WINDOW_WIDTH / 2 - 225, WINDOW_HEIGHT / 2 - 150, info_0);
+    _stprintf_s(info_0, _T("开始游戏【1】"));
+    outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 40, info_0);
+    _stprintf_s(info_0, _T("游戏说明【2】"));
+    outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 20, info_0);
+    _stprintf_s(info_0, _T("退出游戏【3】"));
+    outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 80, info_0);
+    while (1)
+    {
+        char input_start = _getch();
+        if (input_start == '1')
+        {
+            break;
+        }
+        else if (input_start == '2')
+        {
+            cleardevice();
+            TCHAR info_1[100];
+            setcolor(BLUE);
+            settextcolor(BLUE);
+            settextstyle(50, 0, _T("宋体"));
+            setbkmode(TRANSPARENT);
+            _stprintf_s(info_0, _T("AABB CCDD"));
+            outtextxy(WINDOW_WIDTH / 2 - 100, WINDOW_HEIGHT / 2 - 150, info_0);
+            _stprintf_s(info_0, _T("返回游戏【4】"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 180, info_0);
+            while (1)
+            {
+                char input_start = _getch();
+                if (input_start == '4')
+                {
+                    return main();
+                }
+            }
+        }
+        else if (input_start == '3')
+        {
+            return 0;
+        }
+    }
+
+    //绘制地图
+    initMap();
+
+    BOOL playResult1 = PlaySound(TEXT("D:\\Visual Studio\\C++\\项目文件\\重制版\\重制版\\bg.wav"), NULL, SND_FILENAME | SND_ASYNC);
+
+    //坦克初始化
+    Tank tank1;
+    tank1.angle = 0;
+    tank1.health = MAX_HEALTH;
+    tank1.bullet_number = MAX_BULLET_NUM;
+
+    Tank tank2;
+    tank2.angle = PI;
+    tank2.health = MAX_HEALTH;
+    tank2.bullet_number = MAX_BULLET_NUM;
+
+    //炮弹初始化
+    bullet bullets[MAX_BULLET_NUM] = { 0 };
+    bullet bullets_TWO[MAX_BULLET_NUM] = { 0 };
+
+    //补给初始化1
+    supply supply[2];
+    time_t init_supply_time = time(NULL);
+
+    //维修初始化1
+    repair repair[2];
+    time_t init_repair_time = time(NULL);
+
+    srand((unsigned)time(NULL));
+
+    int option = rand() % 3 + 1;//随机值
+
+    //补给初始化2
+    for (int i = 0; i < 2; i++)
+    {
+        supply[i].exist = 0;
+        supply[i].x = 0;
+        supply[i].y = 0;
+        supply[i].last_supply_operate_time = init_supply_time;  // 初始时间统一为游戏开始时间
+    }
+
+    //维修初始化2
+    for (int i = 0; i < 2; i++)
+    {
+        repair[i].exist = 0;
+        repair[i].x = 0;
+        repair[i].y = 0;
+        repair[i].last_repair_operate_time = init_repair_time;  // 初始时间统一为游戏开始时间
+    }
+
+    //地图选择初始化
+    if (option == 1)
+    {
+        start_map1();
+        tank1.x = BLOCK_SIZE * 10;
+        tank1.y = WINDOW_HEIGHT - BLOCK_SIZE * 5;
+        tank2.x = WINDOW_WIDTH - BLOCK_SIZE * 10;
+        tank2.y = BLOCK_SIZE * 5;
+    }
+    else if (option == 2)
+    {
+        start_map2();
+        tank1.x = BLOCK_SIZE * 5;
+        tank1.y = WINDOW_HEIGHT - BLOCK_SIZE * 5;
+        tank2.x = WINDOW_WIDTH - BLOCK_SIZE * 5;
+        tank2.y = BLOCK_SIZE * 5;
+    }
+    else if (option == 3)
+    {
+        start_map3();
+        tank1.x = BLOCK_SIZE * 6;
+        tank1.y = WINDOW_HEIGHT - BLOCK_SIZE * 5;
+        tank2.x = WINDOW_WIDTH - BLOCK_SIZE * 6;
+        tank2.y = BLOCK_SIZE * 5;
+    }
+
+    BeginBatchDraw();
+
+    TCHAR info[100];//储存文字
+
+    while (1)
+    {
+        //检测坦克1状态
+        COLORREF tank1_Color_up = getpixel(tank1.x, tank1.y - TANK_RADIUS - 2.5);
+        COLORREF tank1_Color_down = getpixel(tank1.x, tank1.y + TANK_RADIUS + 2);
+        COLORREF tank1_Color_left = getpixel(tank1.x - TANK_RADIUS - 2, tank1.y);
+        COLORREF tank1_Color_right = getpixel(tank1.x + TANK_RADIUS + 2, tank1.y);
+
+        //检测坦克2状态
+        COLORREF tank2_Color_up = getpixel(tank2.x, tank2.y - TANK_RADIUS - 2.5);
+        COLORREF tank2_Color_down = getpixel(tank2.x, tank2.y + TANK_RADIUS + 2);
+        COLORREF tank2_Color_left = getpixel(tank2.x - TANK_RADIUS - 2, tank2.y);
+        COLORREF tank2_Color_right = getpixel(tank2.x + TANK_RADIUS + 2, tank2.y);
+
+        //按键判定
+        if (_kbhit())
+        {
+            char input = _getch();
+            if (input == 27)
+            {
+                closegraph();
+            }
+            //坦克1的输入判定
+            if (input == 'W')
+            {
+                if (tank1.y - TANK_RADIUS >= 0 &&
+                    tank1_Color_up != BLACK)
+                {
+                    tank1.y -= TANK_SPEED;
+                }
+            }
+            if (input == 'S')
+            {
+                if (tank1.y + TANK_RADIUS <= WINDOW_HEIGHT &&
+                    tank1_Color_down != BLACK)
+                {
+                    tank1.y += TANK_SPEED;
+                }
+            }
+            if (input == 'A')
+            {
+                if (tank1.x - TANK_RADIUS >= 0 &&
+                    tank1_Color_left != BLACK)
+                {
+                    tank1.x -= TANK_SPEED;
+                }
+            }
+            if (input == 'D')
+            {
+                if (tank1.x + TANK_RADIUS <= WINDOW_WIDTH &&
+                    tank1_Color_right != BLACK)
+                {
+                    tank1.x += TANK_SPEED;
+                }
+            }
+            if (input == 'F')//坦克1开火
+            {
+                for (int i = 0; i < MAX_BULLET_NUM; i++)
+                {
+                    if (tank1.bullet_number > 0)
+                    {
+                        if (bullets[i].exist == 0)
+                        {
+                            bullets[i].x = tank1.x + TANK_RADIUS * cos(tank1.angle);
+                            bullets[i].y = tank1.y + TANK_RADIUS * sin(tank1.angle);
+                            bullets[i].vx = BULLET_SPEED * cos(tank1.angle);
+                            bullets[i].vy = BULLET_SPEED * sin(tank1.angle);
+                            bullets[i].hits = 12;
+                            bullets[i].exist = 1;
+                            tank1.bullet_number--;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (input == 'E')//坦克1炮管旋转
+            {
+                tank1.angle += PI / 12;
+            }
+            if (input == 'Q')
+            {
+                tank1.angle -= PI / 12;
+            }
+            while (tank1.angle < 0)
+            {
+                tank1.angle += 2 * PI;
+            }
+            while (tank1.angle > 2 * PI)
+            {
+                tank1.angle -= 2 * PI;
+            }
+
+
+            //坦克2的输入判定
+            if (input == 72)
+            {
+                if (tank2.y - TANK_RADIUS >= 0 &&
+                    tank2_Color_up != BLACK)
+                {
+                    tank2.y -= TANK_SPEED;
+                }
+            }
+            if (input == 80)
+            {
+                if (tank2.y + TANK_RADIUS <= WINDOW_HEIGHT &&
+                    tank2_Color_down != BLACK)
+                {
+                    tank2.y += TANK_SPEED;
+                }
+            }
+            if (input == 75)
+            {
+                if (tank2.x - TANK_RADIUS >= 0 &&
+                    tank2_Color_left != BLACK)
+                {
+                    tank2.x -= TANK_SPEED;
+                }
+            }
+            if (input == 77)
+            {
+                if (tank2.x + TANK_RADIUS <= WINDOW_WIDTH &&
+                    tank2_Color_right != BLACK)
+                {
+                    tank2.x += TANK_SPEED;
+                }
+            }
+            if (input == ' ')
+            {
+                for (int i = 0; i < MAX_BULLET_NUM; i++)
+                {
+                    if (tank2.bullet_number > 0)
+                    {
+                        if (bullets_TWO[i].exist == 0)
+                        {
+                            bullets_TWO[i].x = tank2.x + TANK_RADIUS * cos(tank2.angle);
+                            bullets_TWO[i].y = tank2.y + TANK_RADIUS * sin(tank2.angle);
+                            bullets_TWO[i].vx = BULLET_SPEED * cos(tank2.angle);
+                            bullets_TWO[i].vy = BULLET_SPEED * sin(tank2.angle);
+                            bullets_TWO[i].hits = 12;
+                            bullets_TWO[i].exist = 1;
+                            tank2.bullet_number--;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (input == 'B')
+            {
+                tank2.angle += PI / 12;
+            }
+            if (input == 'N')
+            {
+                tank2.angle -= PI / 12;
+            }
+            while (tank2.angle < 0)
+            {
+                tank2.angle += 2 * PI;
+            }
+            while (tank2.angle > 2 * PI)
+            {
+                tank2.angle -= 2 * PI;
+            }
+
+
+        }
+
+        //坦克1子弹更新
+        for (int i = 0; i < MAX_BULLET_NUM; i++)
+        {
+            if (bullets[i].exist == 1)
+            {
+                bullets[i].x += bullets[i].vx;
+                bullets[i].y += bullets[i].vy;
+                if (bullets[i].x < 0 ||
+                    bullets[i].x > WINDOW_WIDTH ||
+                    bullets[i].y < 0 ||
+                    bullets[i].y > WINDOW_HEIGHT)
+                {
+                    bullets[i].exist = 0;
+                }
+            }
+        }
+
+        //坦克2子弹更新
+        for (int i = 0; i < MAX_BULLET_NUM; i++)
+        {
+            if (bullets_TWO[i].exist == 1)
+            {
+                bullets_TWO[i].x += bullets_TWO[i].vx;
+                bullets_TWO[i].y += bullets_TWO[i].vy;
+                if (bullets_TWO[i].x < 0 ||
+                    bullets_TWO[i].x > WINDOW_WIDTH ||
+                    bullets_TWO[i].y < 0 ||
+                    bullets_TWO[i].y > WINDOW_HEIGHT)
+                {
+                    bullets_TWO[i].exist = 0;
+                }
+            }
+        }
+
+        time_t current_time = time(NULL);
+
+        //补给生成
+        for (int i = 0; i < 2; i++)
+        {
+            if (supply[i].exist == 0)
+            {
+                int elapsed = (int)difftime(current_time, supply[i].last_supply_operate_time);
+                // 满足15秒间隔，生成补给
+                if (elapsed >= SPAWN_INTERVAL)
+                {
+                    // 生成随机位置
+                    supply[i].x = SUPPLY_SIZE + rand() % (WINDOW_WIDTH - 2 * SUPPLY_SIZE);
+                    supply[i].y = SUPPLY_SIZE + rand() % (WINDOW_HEIGHT - 2 * SUPPLY_SIZE);
+                    supply[i].exist = 1;  // 激活补给
+                    supply[i].last_supply_operate_time = current_time;  // 更新生成时间
+                    break;  // 每次只生成1个
+                }
+            }
+        }
+
+        //维修生成
+        for (int i = 0; i < 2; i++)
+        {
+            if (repair[i].exist == 0)
+            {
+                int elapsed = (int)difftime(current_time, repair[i].last_repair_operate_time);
+                // 满足15秒间隔，生成补给
+                if (elapsed >= SPAWN_INTERVAL)
+                {
+                    // 生成随机位置
+                    repair[i].x = REPAIR_SIZE + rand() % (WINDOW_WIDTH - 2 * REPAIR_SIZE);
+                    repair[i].y = REPAIR_SIZE + rand() % (WINDOW_HEIGHT - 2 * REPAIR_SIZE);
+                    repair[i].exist = 1;  // 激活维修
+                    repair[i].last_repair_operate_time = current_time;  // 更新生成时间
+                    break;  // 每次只生成1个
+                }
+            }
+        }
+
+        //补给拾取检测
+        for (int i = 0; i < 2; i++)
+        {
+            if (supply[i].exist == 1)
+            {
+                float distance1 = Distance(tank1.x, tank1.y, supply[i].x, supply[i].y);
+                float distance2 = Distance(tank2.x, tank2.y, supply[i].x, supply[i].y);
+                //坦克1拾取
+                if (distance1 <= SUPPLY_SIZE / 2)
+                {
+                    // 回复弹药（不超过最大值）
+                    tank1.bullet_number += BULLET_RECOVER;
+                    if (tank1.bullet_number > MAX_BULLET_NUM)
+                    {
+                        tank1.bullet_number = MAX_BULLET_NUM;
+                    }
+                    // 销毁补给，记录拾取时间
+                    supply[i].exist = 0;
+                    supply[i].last_supply_operate_time = current_time;
+                }
+                //坦克2拾取
+                if (distance2 <= SUPPLY_SIZE / 2)
+                {
+                    // 回复弹药（不超过最大值）
+                    tank2.bullet_number += BULLET_RECOVER;
+                    if (tank2.bullet_number > MAX_BULLET_NUM)
+                    {
+                        tank2.bullet_number = MAX_BULLET_NUM;
+                    }
+                    // 销毁补给，记录拾取时间
+                    supply[i].exist = 0;
+                    supply[i].last_supply_operate_time = current_time;
+                }
+            }
+        }
+
+        //维修拾取检测
+        for (int i = 0; i < 2; i++)
+        {
+            if (repair[i].exist == 1)
+            {
+                float distance1 = Distance(tank1.x, tank1.y, repair[i].x, repair[i].y);
+                float distance2 = Distance(tank2.x, tank2.y, repair[i].x, repair[i].y);
+                //坦克1拾取
+                if (distance1 <= REPAIR_SIZE / 2)
+                {
+                    // 回复血量（不超过最大值）
+                    tank1.health += HEALTH_RECOVER;
+                    if (tank1.health > MAX_HEALTH)
+                    {
+                        tank1.health = MAX_HEALTH;
+                    }
+                    // 销毁维修，记录拾取时间
+                    repair[i].exist = 0;
+                    repair[i].last_repair_operate_time = current_time;
+                }
+                //坦克2拾取
+                if (distance2 <= REPAIR_SIZE / 2)
+                {
+                    // 回复血量（不超过最大值）
+                    tank2.health += HEALTH_RECOVER;
+                    if (tank2.health > MAX_HEALTH)
+                    {
+                        tank2.health = MAX_HEALTH;
+                    }
+                    // 销毁维修，记录拾取时间
+                    repair[i].exist = 0;
+                    repair[i].last_repair_operate_time = current_time;
+                }
+            }
+        }
+
+        // 清除窗口
+        cleardevice();
+
+        //绘制地图
+        initMap();
+
+        // 绘制坦克1
+        setcolor(RED);
+        setfillcolor(RED);
+        fillcircle(tank1.x, tank1.y, TANK_RADIUS);
+
+        //绘制坦克2
+        setcolor(GREEN);
+        setfillcolor(GREEN);
+        fillcircle(tank2.x, tank2.y, TANK_RADIUS);
+
+        // 绘制坦克1炮管
+        setcolor(YELLOW);
+        setlinestyle(PS_SOLID, 2);
+        line(tank1.x, tank1.y, tank1.x + TANK_RADIUS * cos(tank1.angle), tank1.y + TANK_RADIUS * sin(tank1.angle));
+
+        //绘制坦克2炮管
+        setcolor(BLUE);
+        line(tank2.x, tank2.y, tank2.x + TANK_RADIUS * cos(tank2.angle), tank2.y + TANK_RADIUS * sin(tank2.angle));
+
+        // 绘制炮弹1
+        for (int i = 0; i < MAX_BULLET_NUM; i++)
+        {
+            if (bullets[i].exist == 1)
+            {
+                setcolor(RED);
+                setfillcolor(RED);
+                fillcircle(bullets[i].x, bullets[i].y, BULLET_RADIUS);
+            }
+            if (bullets[i].x + bullets[i].vx > WINDOW_WIDTH ||
+                bullets[i].x + bullets[i].vx < 0)
+            {
+                bullets[i].vx = -bullets[i].vx;
+                bullets[i].hits--;
+            }
+            if (bullets[i].y + bullets[i].vy > WINDOW_HEIGHT ||
+                bullets[i].y + bullets[i].vy < 0)
+            {
+                bullets[i].vy = -bullets[i].vy;
+                bullets[i].hits--;
+            }
+
+            //检测子弹碰撞类型
+            int ex_up = (int)(bullets[i].x);
+            int ey_up = (int)(bullets[i].y - BULLET_RADIUS - 2);
+
+            int ex_down = (int)(bullets[i].x);
+            int ey_down = (int)(bullets[i].y + BULLET_RADIUS + 2);
+
+            int ex_left = (int)(bullets[i].x - BULLET_RADIUS - 2);
+            int ey_left = (int)(bullets[i].y);
+
+            int ex_right = (int)(bullets[i].x + BULLET_RADIUS + 2);
+            int ey_right = (int)(bullets[i].y);
+
+            COLORREF upColor = getpixel(ex_up, ey_up);
+            COLORREF downColor = getpixel(ex_down, ey_down);
+            COLORREF leftColor = getpixel(ex_left, ey_left);
+            COLORREF rightColor = getpixel(ex_right, ey_right);
+
+            //碰撞检测
+            if (upColor == BLACK)
+            {
+                bullets[i].vy = -bullets[i].vy;
+                bullets[i].y += 2;
+                bullets[i].hits--;
+            }
+            else if (downColor == BLACK)
+            {
+                bullets[i].vy = -bullets[i].vy;
+                bullets[i].y -= 2;
+                bullets[i].hits--;
+            }
+            else if (leftColor == BLACK)
+            {
+                bullets[i].vx = -bullets[i].vx;
+                bullets[i].x += 2;
+                bullets[i].hits--;
+            }
+            else if (rightColor == BLACK)
+            {
+                bullets[i].vx = -bullets[i].vx;
+                bullets[i].x -= 2;
+                bullets[i].hits--;
+            }
+            if (bullets[i].hits <= 0)
+            {
+                bullets[i].exist = 0;
+            }
+        }
+
+        //绘制炮弹2
+        for (int i = 0; i < MAX_BULLET_NUM; i++)
+        {
+            if (bullets_TWO[i].exist == 1)
+            {
+                setcolor(GREEN);
+                setfillcolor(GREEN);
+                fillcircle(bullets_TWO[i].x, bullets_TWO[i].y, BULLET_RADIUS);
+            }
+            if (bullets_TWO[i].x + bullets_TWO[i].vx > WINDOW_WIDTH ||
+                bullets_TWO[i].x + bullets_TWO[i].vx < 0)
+            {
+                bullets_TWO[i].vx = -bullets_TWO[i].vx;
+                bullets_TWO[i].hits--;
+            }
+            if (bullets_TWO[i].y + bullets_TWO[i].vy > WINDOW_HEIGHT ||
+                bullets_TWO[i].y + bullets_TWO[i].vy < 0)
+            {
+                bullets_TWO[i].vy = -bullets_TWO[i].vy;
+                bullets_TWO[i].hits--;
+            }
+
+            //检测子弹碰撞类型
+            int ex_up = (int)(bullets_TWO[i].x);
+            int ey_up = (int)(bullets_TWO[i].y - BULLET_RADIUS - 2);
+
+            int ex_down = (int)(bullets_TWO[i].x);
+            int ey_down = (int)(bullets_TWO[i].y + BULLET_RADIUS + 2);
+
+            int ex_left = (int)(bullets_TWO[i].x - BULLET_RADIUS - 2);
+            int ey_left = (int)(bullets_TWO[i].y);
+
+            int ex_right = (int)(bullets_TWO[i].x + BULLET_RADIUS + 2);
+            int ey_right = (int)(bullets_TWO[i].y);
+
+            COLORREF upColor = getpixel(ex_up, ey_up);
+            COLORREF downColor = getpixel(ex_down, ey_down);
+            COLORREF leftColor = getpixel(ex_left, ey_left);
+            COLORREF rightColor = getpixel(ex_right, ey_right);
+
+            //碰撞检测
+            if (upColor == BLACK)
+            {
+                bullets_TWO[i].vy = -bullets_TWO[i].vy;
+                bullets_TWO[i].y += 2;
+                bullets_TWO[i].hits--;
+            }
+            if (downColor == BLACK)
+            {
+                bullets_TWO[i].vy = -bullets_TWO[i].vy;
+                bullets_TWO[i].y -= 2;
+                bullets_TWO[i].hits--;
+            }
+            if (leftColor == BLACK)
+            {
+                bullets_TWO[i].vx = -bullets_TWO[i].vx;
+                bullets_TWO[i].x += 2;
+                bullets_TWO[i].hits--;
+            }
+            if (rightColor == BLACK)
+            {
+                bullets_TWO[i].vx = -bullets_TWO[i].vx;
+                bullets_TWO[i].x -= 2;
+                bullets_TWO[i].hits--;
+            }
+            if (bullets_TWO[i].hits <= 0)
+            {
+                bullets_TWO[i].exist = 0;
+            }
+        }
+
+        //绘制补给
+        for (int i = 0; i < 2; i++)
+        {
+            if (supply[i].exist == 1)
+            {
+                int supply_left = supply[i].x - SUPPLY_SIZE / 2;
+                int supply_top = supply[i].y - SUPPLY_SIZE / 2;
+                setfillcolor(BROWN);
+                solidrectangle(supply_left, supply_top, supply_left + SUPPLY_SIZE, supply_top + SUPPLY_SIZE);
+            }
+        }
+
+        //绘制维修
+        for (int i = 0; i < 2; i++)
+        {
+            if (repair[i].exist == 1)
+            {
+                setfillcolor(LIGHT_GREEN);
+                solidrectangle(repair[i].x - REPAIR_SIZE / 6, repair[i].y - REPAIR_SIZE / 2,
+                    repair[i].x + REPAIR_SIZE / 6, repair[i].y + REPAIR_SIZE / 2);
+                solidrectangle(repair[i].x - REPAIR_SIZE / 2, repair[i].y - REPAIR_SIZE / 6,
+                    repair[i].x + REPAIR_SIZE / 2, repair[i].y + REPAIR_SIZE / 6);
+            }
+        }
+
+
+        //胜负判定部分
+        //坦克对撞判定
+        if (Distance(tank1.x, tank1.y, tank2.x, tank2.y) < 2 * TANK_RADIUS)
+        {
+            tank2.health -= 100;
+            tank1.health -= 100;
+        }
+
+        //炮弹命中判定
+        for (int i = 0; i < MAX_BULLET_NUM; i++)
+        {
+            if (Distance(bullets[i].x, bullets[i].y, tank2.x, tank2.y) < 2 * BULLET_RADIUS)
+            {
+                tank2.health -= 20;
+                bullets[i].x = -100;
+                bullets[i].y = -100;
+                bullets[i].exist = 0;
+            }
+            if (Distance(bullets_TWO[i].x, bullets_TWO[i].y, tank1.x, tank1.y) < 2 * BULLET_RADIUS)
+            {
+                tank1.health -= 20;
+                bullets_TWO[i].x = -100;
+                bullets_TWO[i].y = -100;
+                bullets_TWO[i].exist = 0;
+            }
+            //自伤判定
+            if (Distance(bullets[i].x, bullets[i].y, tank1.x, tank1.y) < 2 * BULLET_RADIUS)
+            {
+                tank1.health -= 20;
+                bullets[i].x = -100;
+                bullets[i].y = -100;
+                bullets[i].exist = 0;
+            }
+            if (Distance(bullets_TWO[i].x, bullets_TWO[i].y, tank2.x, tank2.y) < 2 * BULLET_RADIUS)
+            {
+                tank2.health -= 20;
+                bullets_TWO[i].x = -100;
+                bullets_TWO[i].y = -100;
+                bullets_TWO[i].exist = 0;
+            }
+        }
+
+        //生命归零结束
+        //胜负判定
+        if (tank2.health <= 0 and tank1.health > 0)
+        {
+            BOOL playResult2 = PlaySound(TEXT("D:\\Visual Studio\\C++\\项目文件\\重制版\\重制版\\boom.wav"), NULL, SND_FILENAME | SND_ASYNC);
+            Sleep(2500);
+            cleardevice();
+            setbkcolor(WHITE);
+            TCHAR info[100];
+            setcolor(BLUE);
+            settextcolor(BLUE);
+            settextstyle(50, 0, _T("宋体"));
+            setbkmode(TRANSPARENT);
+            _stprintf_s(info, _T("玩家1 获胜!"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 100, info);
+            _stprintf_s(info, _T("按 P 再来一局"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 40, info);
+            _stprintf_s(info, _T("按 ESC 退出"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 20, info);
+            FlushBatchDraw();
+            while (1)
+            {
+                char input_ = _getch();
+                if (input_ == 'P')
+                {
+                    return main();
+                }
+                else if (input_ == 27)
+                {
+                    return 0;
+                }
+            }
+        }
+        if (tank1.health <= 0 and tank2.health > 0)
+        {
+            BOOL playResult3 = PlaySound(TEXT("D:\\Visual Studio\\C++\\项目文件\\重制版\\重制版\\boom.wav"), NULL, SND_FILENAME | SND_ASYNC);
+            Sleep(2500);
+            cleardevice();
+            setbkcolor(WHITE);
+            TCHAR info[100];
+            setcolor(BLUE);
+            settextcolor(BLUE);
+            settextstyle(50, 0, _T("宋体"));
+            setbkmode(TRANSPARENT);
+            _stprintf_s(info, _T("玩家2 获胜!"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 100, info);
+            _stprintf_s(info, _T("按 P 再来一局"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 40, info);
+            _stprintf_s(info, _T("按 ESC 退出"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 20, info);
+            FlushBatchDraw();
+            while (1)
+            {
+                char input_ = _getch();
+                if (input_ == 'P')
+                {
+                    return main();
+                }
+                else if (input_ == 27)
+                {
+                    return 0;
+                }
+            }
+        }
+        if (tank1.health <= 0 and tank2.health <= 0)
+        {
+            Sleep(2000);
+            cleardevice();
+            setbkcolor(WHITE);
+            TCHAR info[100];
+            setcolor(BLUE);
+            settextcolor(BLUE);
+            settextstyle(50, 0, _T("宋体"));
+            setbkmode(TRANSPARENT);
+            _stprintf_s(info, _T("平局!"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 100, info);
+            _stprintf_s(info, _T("按 P 再来一局"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 - 40, info);
+            _stprintf_s(info, _T("按 ESC 退出"));
+            outtextxy(WINDOW_WIDTH / 2 - 150, WINDOW_HEIGHT / 2 + 20, info);
+            FlushBatchDraw();
+            while (1)
+            {
+                char input_ = _getch();
+                if (input_ == 'P')
+                {
+                    return main();
+                }
+                else if (input_ == 27)
+                {
+                    return 0;
+                }
+            };
+        }
+
+        //文字设置
+        settextcolor(BLUE);
+        settextstyle(20, 0, _T("宋体"));
+        setbkmode(TRANSPARENT);
+
+        //文字显示
+        _stprintf_s(info, _T("玩家1 血量：%d"), tank1.health);
+        outtextxy(15, 25, info);
+        _stprintf_s(info, _T("剩余炮弹：%d"), tank1.bullet_number);
+        outtextxy(15, 50, info);
+
+        _stprintf_s(info, _T("玩家2 血量：%d"), tank2.health);
+        outtextxy(630, 545, info);
+        _stprintf_s(info, _T("剩余炮弹：%d"), tank2.bullet_number);
+        outtextxy(630, 570, info);
+
+        // 刷新图形窗口
+        FlushBatchDraw();
+        Sleep(1);
+    }
+    _getch();
+    closegraph();
+    return 0;
+}
